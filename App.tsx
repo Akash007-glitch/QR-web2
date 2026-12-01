@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Header from './components/Header';
 import CartSidebar from './components/CartSidebar';
 import KitchenDashboard from './components/KitchenDashboard';
+import OwnerDashboard from './components/dashboard/OwnerDashboard';
 import { MenuItem, CartItem, Order, ViewType, Category } from './types';
 import { MENU_ITEMS, TABLES } from './constants';
 
@@ -16,13 +17,29 @@ const App: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [qrModalData, setQrModalData] = useState<{ tableId: string; customBaseUrl: string } | null>(null);
+  const [showOwnerDashboard, setShowOwnerDashboard] = useState(false);
+
+
 
   // QR Code Connection Logic: Check URL for ?table=X
+  // Also check for ?staff=kitchen for kitchen staff access
+  // Also check for ?view=owner-dashboard for owner dashboard
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tableFromUrl = params.get('table');
+    const staffMode = params.get('staff');
+    const viewParam = params.get('view');
+
     if (tableFromUrl && TABLES.includes(tableFromUrl)) {
       setActiveTable(tableFromUrl);
+    }
+
+    if (staffMode === 'kitchen') {
+      setView('Kitchen');
+    }
+
+    if (viewParam === 'owner-dashboard') {
+      setShowOwnerDashboard(true);
     }
   }, []);
 
@@ -94,7 +111,6 @@ const App: React.FC = () => {
       setIsProcessing(false);
       setIsCartOpen(false);
 
-      setView('Kitchen');
       setOrderSuccess(true);
     }, 800);
   };
@@ -113,6 +129,11 @@ const App: React.FC = () => {
     const finalUrl = `${qrModalData.customBaseUrl}?table=${qrModalData.tableId}`;
     return `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(finalUrl)}`;
   }, [qrModalData]);
+
+  // Show Owner Dashboard if URL parameter is set
+  if (showOwnerDashboard) {
+    return <OwnerDashboard />;
+  }
 
   if (!activeTable && view === 'Customer') {
     return (
@@ -200,13 +221,6 @@ const App: React.FC = () => {
             </div>
           </div>
         )}
-
-        <button
-          onClick={() => setView('Kitchen')}
-          className="mt-12 text-stone-500 font-bold uppercase tracking-widest text-[10px] hover:text-white transition-colors py-2 px-6 border border-stone-800 rounded-full relative z-10"
-        >
-          Staff: Enter Kitchen Mode
-        </button>
       </div>
     );
   }
@@ -241,8 +255,8 @@ const App: React.FC = () => {
                 key={cat}
                 onClick={() => setActiveCategory(cat as any)}
                 className={`px-5 py-2.5 rounded-2xl whitespace-nowrap text-xs font-black tracking-tight border-2 transition-all ${activeCategory === cat
-                    ? 'bg-stone-900 border-stone-900 text-white shadow-lg shadow-stone-100'
-                    : 'bg-white border-stone-100 text-stone-500 hover:border-stone-200'
+                  ? 'bg-stone-900 border-stone-900 text-white shadow-lg shadow-stone-100'
+                  : 'bg-white border-stone-100 text-stone-500 hover:border-stone-200'
                   }`}
               >
                 {cat}

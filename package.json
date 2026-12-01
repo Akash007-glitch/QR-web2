@@ -6,12 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:prod": "vite build --mode production",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^1.38.0",
+    "axios": "^1.6.5",
+    "esbuild": "^0.25.12",
+    "firebase": "^10.7.1",
+    "lucide-react": "^1.72.0",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "react-router-dom": "^6.20.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.18",

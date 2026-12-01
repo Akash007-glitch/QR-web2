@@ -1,4 +1,3 @@
-
 export type Category = 'Coffee' | 'Tea' | 'Brunch' | 'Pastries' | 'Desserts';
 
 export interface MenuItem {
@@ -10,10 +9,13 @@ export interface MenuItem {
   image: string;
   calories?: number;
   tags?: string[];
+  isAvailable?: boolean;
 }
 
 export interface CartItem extends MenuItem {
   quantity: number;
+  selectedOptions?: string[];
+  notes?: string;
 }
 
 export interface Order {
@@ -24,6 +26,7 @@ export interface Order {
   timestamp: number;
   total: number;
   userName: string;
+  notes?: string;
 }
 
 export type ViewType = 'Customer' | 'Kitchen' | 'Admin';
