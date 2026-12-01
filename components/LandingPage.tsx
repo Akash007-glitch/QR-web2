@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Coffee, ChefHat, LayoutDashboard, QrCode, 
-  Sparkles, Download, Copy, Check, ExternalLink, 
-  ArrowRight, ShieldCheck, Clock, Users, UtensilsCrossed 
+import {
+  Coffee, ChefHat, LayoutDashboard, QrCode,
+  Sparkles, Download, Copy, Check, ExternalLink,
+  ArrowRight, ShieldCheck, Clock, Users, UtensilsCrossed
 } from 'lucide-react';
-import { TABLES } from '../constants';
 import { useOrders } from '../hooks/useOrders';
+import { useTableSecurity } from '../hooks/useTableSecurity';
 import { useToast } from './common/Toast';
 
 const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { orders } = useOrders();
+  const { tables } = useTableSecurity();
   const [showQRModal, setShowQRModal] = useState(false);
   const [selectedTable, setSelectedTable] = useState<string>('1');
   const [copied, setCopied] = useState(false);
@@ -26,7 +27,7 @@ const LandingPage: React.FC = () => {
 
   const getQRUrl = (tableId: string) => {
     const baseUrl = window.location.origin;
-    return `${baseUrl}/customer?table=${tableId}`;
+    return `${baseUrl}/customer?table=${tableId}&qr=1`;
   };
 
   const qrImageUrl = selectedTable
@@ -123,7 +124,7 @@ const LandingPage: React.FC = () => {
                 Quick Select Table
               </p>
               <div className="grid grid-cols-4 gap-1.5 mb-3">
-                {TABLES.slice(0, 8).map(table => (
+                {tables.slice(0, 8).map(table => (
                   <button
                     key={table}
                     onClick={() => navigate(`/customer?table=${table}`)}
@@ -240,7 +241,7 @@ const LandingPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-            {TABLES.map(table => (
+            {tables.map(table => (
               <button
                 key={table}
                 onClick={() => handleGenerateQR(table)}
@@ -266,9 +267,7 @@ const LandingPage: React.FC = () => {
             Lumière Café & Bistro © 2026 • Contactless Restaurant Operating System
           </p>
           <div className="flex items-center gap-4 text-xs font-medium">
-            <span className="flex items-center gap-1.5 text-emerald-600">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Live Sync Active
+            <span className="flex items-center gap-1.5 text-orange-600">
             </span>
           </div>
         </div>

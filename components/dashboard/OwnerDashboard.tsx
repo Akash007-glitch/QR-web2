@@ -9,11 +9,13 @@ import MenuItemsPage from './MenuItemsPage';
 import QRCodesPage from './QRCodesPage';
 import AnalyticsPage from './AnalyticsPage';
 import { useToast } from '../common/Toast';
+import { useTableSecurity } from '../../hooks/useTableSecurity';
 
 type PageType = 'dashboard' | 'menu-items' | 'categories' | 'qr-codes' | 'analytics' | 'settings';
 
 const OwnerDashboard: React.FC = () => {
   const { showToast } = useToast();
+  const { staffPins, updateStaffPins } = useTableSecurity();
   const [currentPage, setCurrentPage] = useState<PageType>('dashboard');
 
   // Settings form state
@@ -22,10 +24,20 @@ const OwnerDashboard: React.FC = () => {
   const [taxRate, setTaxRate] = useState('5');
   const [autoKitchenSync, setAutoKitchenSync] = useState(true);
   const [soundAlerts, setSoundAlerts] = useState(true);
+  const [kitchenPinInput, setKitchenPinInput] = useState(staffPins.kitchenPin);
+  const [ownerPinInput, setOwnerPinInput] = useState(staffPins.ownerPin);
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    showToast('Restaurant settings successfully updated!', 'success');
+    if (kitchenPinInput.trim().length < 4 || ownerPinInput.trim().length < 4) {
+      showToast('Staff PINs must be at least 4 characters.', 'error');
+      return;
+    }
+    updateStaffPins({
+      kitchenPin: kitchenPinInput.trim(),
+      ownerPin: ownerPinInput.trim(),
+    });
+    showToast('Restaurant settings & staff PINs updated!', 'success');
   };
 
   const renderPage = () => {
@@ -152,6 +164,41 @@ const OwnerDashboard: React.FC = () => {
                     className="w-4 h-4 accent-amber-600 rounded"
                   />
                 </label>
+              </div>
+
+              <div className="pt-4 border-t border-stone-100 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-amber-700" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-stone-800">
+                    Staff Access PINs
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Kitchen Display PIN
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={kitchenPinInput}
+                      onChange={(e) => setKitchenPinInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Owner / Manager PIN
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={ownerPinInput}
+                      onChange={(e) => setOwnerPinInput(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
+                    />
+                  </div>
+                </div>
               </div>
 
               <button

@@ -1,28 +1,176 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { 
-  Search, X, Sparkles, Plus, Minus, ShoppingBag, 
-  Clock, ChefHat, CheckCircle2, Flame, Heart, 
-  ArrowRight, Filter, AlertCircle, Utensils
+import {
+  Search, X, Sparkles, Plus, Minus, ShoppingBag,
+  Clock, ChefHat, CheckCircle2, Flame, Heart,
+  ArrowRight, Filter, AlertCircle, Utensils, Lock, ShieldCheck, KeyRound
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Button } from '@animate-ui/react/primitives/buttons/button';
+import {
+  blur,
+  ReducedMotionConfig,
+  scale,
+  spring,
+  transition as motionTransition,
+  useShouldReduceMotion,
+  useTempoTransition,
+} from '@animate-ui/react/utils/motion';
 import Header from './Header';
 import CartSidebar from './CartSidebar';
 import { MenuItem, CartItem, Order, Category } from '../types';
-import { MENU_ITEMS, TABLES } from '../constants';
+import { MENU_ITEMS } from '../constants';
 import { useOrders } from '../hooks/useOrders';
+import { useTableSecurity } from '../hooks/useTableSecurity';
 import { useToast } from './common/Toast';
 
 const CATEGORIES: (Category | 'All')[] = ['All', 'Coffee', 'Tea', 'Brunch', 'Pastries', 'Desserts'];
 
-const DIETARY_FILTERS = [
-  { label: 'All Diets', tag: 'all' },
-  { label: '🌱 Vegetarian', tag: 'Vegetarian' },
-  { label: '🌿 Vegan', tag: 'Vegan' },
-  { label: '🌾 Gluten-Free', tag: 'Gluten-Free' },
-  { label: '⭐ Popular', tag: 'Popular' },
-];
+const MODAL_TIPPED = `perspective(500px) rotateX(-20deg) scale(${scale.dialog})`;
+const MODAL_UPRIGHT = 'perspective(500px) rotateX(0deg) scale(1)';
+const RESTING_BUTTON_TRANSFORM = { transform: 'scale(1)' } as const;
 
-const CustomerPage: React.FC = () => {
+interface MenuCardActionProps {
+  item: MenuItem;
+  inCartItem?: CartItem;
+  tableVerified: boolean;
+  onAddClick: () => void;
+  onUpdateQuantity: (delta: number) => void;
+}
+
+const MenuCardAction: React.FC<MenuCardActionProps> = ({
+  item,
+  inCartItem,
+  tableVerified,
+  onAddClick,
+  onUpdateQuantity,
+}) => {
+  const reduce = useShouldReduceMotion();
+  const swap = useTempoTransition(motionTransition.swap);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const plusBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<'plus' | 'add' | null>(null);
+  const hasInCart = Boolean(inCartItem);
+
+  useEffect(() => {
+    if (hasInCart && pendingFocusRef.current === 'plus') {
+      plusBtnRef.current?.focus();
+    } else if (!hasInCart && pendingFocusRef.current === 'add') {
+      addBtnRef.current?.focus();
+    }
+    pendingFocusRef.current = null;
+  }, [hasInCart]);
+
+  const hiddenActionTransform = `scale(${reduce ? 1 : scale.action})`;
+
+  return (
+    <span className="relative inline-flex items-center justify-end">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {inCartItem ? (
+          <motion.div
+            key="stepper"
+            initial={{ opacity: 0, filter: blur.icon, transform: hiddenActionTransform }}
+            animate={{ opacity: 1, filter: 'blur(0px)', transform: 'scale(1)', transition: swap }}
+            exit={{
+              opacity: 0,
+              filter: blur.icon,
+              transform: hiddenActionTransform,
+              pointerEvents: 'none',
+              transition: swap,
+            }}
+            className="flex items-center gap-2 bg-stone-100 p-1 rounded-xl"
+          >
+            <Button
+              type="button"
+              animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+              onClick={() => {
+                if (inCartItem.quantity === 1) {
+                  pendingFocusRef.current = 'add';
+                }
+                onUpdateQuantity(-1);
+              }}
+              className="w-8 h-8 rounded-lg bg-white hover:bg-stone-50 text-stone-700 shadow-2xs flex items-center justify-center transition-colors"
+              aria-label={`Decrease quantity of ${item.name}`}
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </Button>
+            <span className="relative inline-flex w-6 h-5 items-center justify-center overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={inCartItem.quantity}
+                  initial={{ opacity: 0, filter: blur.icon }}
+                  animate={{ opacity: 1, filter: 'blur(0px)', transition: swap }}
+                  exit={{ opacity: 0, filter: blur.icon, transition: swap }}
+                  className="text-xs font-black text-stone-900 tabular-nums"
+                >
+                  {inCartItem.quantity}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+            <Button
+              ref={plusBtnRef}
+              type="button"
+              animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+              onClick={() => onUpdateQuantity(1)}
+              className="w-8 h-8 rounded-lg bg-white hover:bg-stone-50 text-stone-700 shadow-2xs flex items-center justify-center transition-colors"
+              aria-label={`Increase quantity of ${item.name}`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </Button>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="add"
+            initial={{ opacity: 0, filter: blur.icon, transform: hiddenActionTransform }}
+            animate={{ opacity: 1, filter: 'blur(0px)', transform: 'scale(1)', transition: swap }}
+            exit={{
+              opacity: 0,
+              filter: blur.icon,
+              transform: hiddenActionTransform,
+              pointerEvents: 'none',
+              transition: swap,
+            }}
+          >
+            <Button
+              ref={addBtnRef}
+              type="button"
+              animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+              onClick={() => {
+                if (tableVerified && document.activeElement === addBtnRef.current) {
+                  pendingFocusRef.current = 'plus';
+                }
+                onAddClick();
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors ${tableVerified
+                ? 'bg-stone-900 hover:bg-amber-700 text-white'
+                : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                }`}
+            >
+              {tableVerified ? <Plus className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              <span>{tableVerified ? 'Add to Tray' : 'Unlock to Order'}</span>
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </span>
+  );
+};
+
+const CustomerPage: React.FC = () => (
+  <ReducedMotionConfig>
+    <CustomerPageContent />
+  </ReducedMotionConfig>
+);
+
+const CustomerPageContent: React.FC = () => {
+  const reduce = useShouldReduceMotion();
+  const swap = useTempoTransition(motionTransition.swap);
+  const toastEnter = useTempoTransition(spring.toast);
+  const toastLeave = useTempoTransition(motionTransition.dismiss);
+  const dialogTip = useTempoTransition(spring.dialog);
+  const dialogFade = useTempoTransition(motionTransition.dialogFade);
+  const dialogOverlay = useTempoTransition(motionTransition.overlay);
+  const dialogDismiss = useTempoTransition(motionTransition.dismiss);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -30,7 +178,6 @@ const CustomerPage: React.FC = () => {
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [activeCategory, setActiveCategory] = useState<Category | 'All'>('All');
-  const [activeDietFilter, setActiveDietFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -41,13 +188,36 @@ const CustomerPage: React.FC = () => {
   const [showConfirmationModal, setShowConfirmationModal] = useState(false);
 
   const { orders, addOrder } = useOrders();
+  const {
+    tables,
+    isTableVerified,
+    verifyTableCode,
+    setQrCustomerLock,
+  } = useTableSecurity();
 
-  // Redirect if invalid or missing table
+  const tableVerified = isTableVerified(tableId);
+  const [showVerifyModal, setShowVerifyModal] = useState<boolean>(() => !isTableVerified(tableId));
+  const [tableCodeInput, setTableCodeInput] = useState('');
+  const [codeError, setCodeError] = useState('');
+
+  // Redirect if invalid or missing table; otherwise lock customer QR session & prompt verification
   useEffect(() => {
-    if (!tableId || !TABLES.includes(tableId)) {
-      navigate('/');
+    if (!tableId || !tables.includes(tableId)) {
+      navigate('/', { replace: true });
+      return;
     }
-  }, [tableId, navigate]);
+    setQrCustomerLock(tableId);
+  }, [tableId, tables, navigate, setQrCustomerLock]);
+
+  // Re-open verification popup if tableId changes or table code is rotated by manager
+  useEffect(() => {
+    if (!tableId) return;
+    if (!tableVerified) {
+      setShowVerifyModal(true);
+    } else {
+      setShowVerifyModal(false);
+    }
+  }, [tableId, tableVerified]);
 
   // Active orders for this table
   const activeTableOrders = useMemo(() => {
@@ -57,7 +227,26 @@ const CustomerPage: React.FC = () => {
       .sort((a, b) => b.timestamp - a.timestamp);
   }, [orders, tableId]);
 
+  const handleVerifyTableSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tableId) return;
+    setCodeError('');
+    const valid = verifyTableCode(tableId, tableCodeInput);
+    if (!valid) {
+      setCodeError(`Incorrect code for Table #${tableId}. Please check the code on your table stand.`);
+      return;
+    }
+    setTableCodeInput('');
+    setShowVerifyModal(false);
+    showToast(`Table #${tableId} verified! You can now place orders.`, 'success');
+  };
+
   const addToCart = (item: MenuItem, customOptions: string[] = [], notes: string = '') => {
+    if (!isTableVerified(tableId)) {
+      setShowVerifyModal(true);
+      showToast(`Please enter Table #${tableId} code to order`, 'error');
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
@@ -84,6 +273,13 @@ const CustomerPage: React.FC = () => {
 
   const handlePlaceOrder = () => {
     if (!tableId || cart.length === 0) return;
+
+    if (!isTableVerified(tableId)) {
+      setIsCartOpen(false);
+      setShowVerifyModal(true);
+      showToast(`Table #${tableId} code verification is required before ordering.`, 'error');
+      return;
+    }
 
     setIsProcessing(true);
 
@@ -114,39 +310,66 @@ const CustomerPage: React.FC = () => {
   const filteredItems = useMemo(() => {
     return MENU_ITEMS.filter(item => {
       const matchesCategory = activeCategory === 'All' || item.category === activeCategory;
-      const matchesDiet = 
-        activeDietFilter === 'all' || 
-        (item.tags && item.tags.includes(activeDietFilter));
-      const matchesSearch = 
-        !searchQuery.trim() || 
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      const matchesSearch =
+        !searchQuery.trim() ||
+        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.category.toLowerCase().includes(searchQuery.toLowerCase());
 
-      return matchesCategory && matchesDiet && matchesSearch;
+      return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, activeDietFilter, searchQuery]);
+  }, [activeCategory, searchQuery]);
 
   const totalCartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
   const totalCartValue = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
-  if (!tableId) return null;
+  if (!tableId || !tables.includes(tableId)) return null;
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] pb-32">
-      <Header tableId={tableId} />
+      <Header
+        tableId={tableId}
+        isTableVerified={tableVerified}
+        onOpenVerifyModal={() => setShowVerifyModal(true)}
+      />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6">
+        {/* Table Verification Banner when browsing without code */}
+        {!tableVerified && (
+          <section className="mb-6 bg-amber-50 border-2 border-amber-300 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-black text-amber-950">
+                  Table #{tableId} Verification Required
+                </h2>
+                <p className="text-xs text-amber-800 mt-0.5">
+                  Please enter the 4-digit table code displayed on Table #{tableId} before adding items or placing an order.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowVerifyModal(true)}
+              className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shrink-0 transition-all active:scale-95"
+            >
+              Enter Table Code
+            </button>
+          </section>
+        )}
+
         {/* Welcome Banner */}
         <section className="bg-gradient-to-br from-stone-900 via-stone-800 to-amber-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-stone-900/10 mb-8 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          
+
           <div className="relative z-10">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold uppercase tracking-wider mb-3">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-              Live Dining • Table #{tableId}
+
+              Table #{tableId}
             </div>
-            
+
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight font-heading mb-2">
               Artisanal Coffee & Kitchen
             </h1>
@@ -175,13 +398,12 @@ const CustomerPage: React.FC = () => {
                   </div>
                 </div>
 
-                <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
-                  activeTableOrders[0].status === 'Pending' 
-                    ? 'bg-amber-100 text-amber-800' 
-                    : activeTableOrders[0].status === 'Preparing'
+                <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${activeTableOrders[0].status === 'Pending'
+                  ? 'bg-amber-100 text-amber-800'
+                  : activeTableOrders[0].status === 'Preparing'
                     ? 'bg-sky-100 text-sky-800'
                     : 'bg-emerald-100 text-emerald-800'
-                }`}>
+                  }`}>
                   {activeTableOrders[0].status}
                 </span>
               </div>
@@ -189,31 +411,28 @@ const CustomerPage: React.FC = () => {
               {/* Progress Stepper */}
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="flex flex-col items-center gap-1">
-                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    activeTableOrders[0].status ? 'bg-amber-600 text-white' : 'bg-stone-200 text-stone-500'
-                  }`}>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${activeTableOrders[0].status ? 'bg-amber-600 text-white' : 'bg-stone-200 text-stone-500'
+                    }`}>
                     ✓
                   </div>
                   <span className="text-[10px] font-bold text-stone-700">Received</span>
                 </div>
 
                 <div className="flex flex-col items-center gap-1">
-                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    activeTableOrders[0].status === 'Preparing' || activeTableOrders[0].status === 'Ready'
-                      ? 'bg-sky-600 text-white animate-pulse'
-                      : 'bg-stone-200 text-stone-500'
-                  }`}>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${activeTableOrders[0].status === 'Preparing' || activeTableOrders[0].status === 'Ready'
+                    ? 'bg-sky-600 text-white animate-pulse'
+                    : 'bg-stone-200 text-stone-500'
+                    }`}>
                     2
                   </div>
                   <span className="text-[10px] font-bold text-stone-700">Cooking</span>
                 </div>
 
                 <div className="flex flex-col items-center gap-1">
-                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    activeTableOrders[0].status === 'Ready'
-                      ? 'bg-emerald-600 text-white animate-bounce'
-                      : 'bg-stone-200 text-stone-500'
-                  }`}>
+                  <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${activeTableOrders[0].status === 'Ready'
+                    ? 'bg-emerald-600 text-white animate-bounce'
+                    : 'bg-stone-200 text-stone-500'
+                    }`}>
                     3
                   </div>
                   <span className="text-[10px] font-bold text-stone-700">Serving</span>
@@ -251,30 +470,12 @@ const CustomerPage: React.FC = () => {
               <button
                 key={category}
                 onClick={() => setActiveCategory(category)}
-                className={`px-5 py-2.5 rounded-2xl text-xs font-black tracking-tight whitespace-nowrap transition-all duration-200 active:scale-95 ${
-                  activeCategory === category
-                    ? 'bg-stone-900 text-white shadow-md shadow-stone-900/10'
-                    : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200/70'
-                }`}
+                className={`px-5 py-2.5 rounded-2xl text-xs font-black tracking-tight whitespace-nowrap transition-all duration-200 active:scale-95 ${activeCategory === category
+                  ? 'bg-stone-900 text-white shadow-md shadow-stone-900/10'
+                  : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200/70'
+                  }`}
               >
                 {category}
-              </button>
-            ))}
-          </div>
-
-          {/* Dietary Filter Pills */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-            {DIETARY_FILTERS.map(filter => (
-              <button
-                key={filter.tag}
-                onClick={() => setActiveDietFilter(filter.tag)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all ${
-                  activeDietFilter === filter.tag
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
-                    : 'bg-stone-100/80 text-stone-600 hover:bg-stone-200/80'
-                }`}
-              >
-                {filter.label}
               </button>
             ))}
           </div>
@@ -296,13 +497,12 @@ const CustomerPage: React.FC = () => {
               <Utensils className="w-12 h-12 text-stone-300 mx-auto" />
               <h3 className="font-extrabold text-stone-800 text-base">No dishes found</h3>
               <p className="text-xs text-stone-400 max-w-xs mx-auto">
-                No items match your active search or dietary filter. Try clearing your filters to see our full menu.
+                No items match your active search or category filter. Try clearing your filters to see our full menu.
               </p>
               <button
                 onClick={() => {
                   setSearchQuery('');
                   setActiveCategory('All');
-                  setActiveDietFilter('all');
                 }}
                 className="mt-2 px-4 py-2 bg-stone-900 text-white text-xs font-bold rounded-xl hover:bg-stone-800"
               >
@@ -351,17 +551,16 @@ const CustomerPage: React.FC = () => {
                         {item.tags && item.tags.length > 0 && (
                           <div className="flex flex-wrap gap-1 mb-2">
                             {item.tags.map(t => (
-                              <span 
-                                key={t} 
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  t === 'Popular' || t === 'Best Seller'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : t === 'Vegan' || t === 'Vegetarian'
+                              <span
+                                key={t}
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${t === 'Popular' || t === 'Best Seller'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : t === 'Vegan' || t === 'Vegetarian'
                                     ? 'bg-emerald-100 text-emerald-800'
                                     : t === 'Spicy'
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : 'bg-stone-100 text-stone-600'
-                                }`}
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-stone-100 text-stone-600'
+                                  }`}
                               >
                                 {t}
                               </span>
@@ -379,41 +578,24 @@ const CustomerPage: React.FC = () => {
                         </span>
                       </div>
 
-                      {inCartItem ? (
-                        <div className="flex items-center gap-2 bg-stone-100 p-1 rounded-xl">
-                          <button
-                            onClick={() => updateCartQuantity(item.id, -1)}
-                            className="w-8 h-8 rounded-lg bg-white hover:bg-stone-50 text-stone-700 shadow-2xs flex items-center justify-center active:scale-90 transition-transform"
-                            aria-label={`Decrease quantity of ${item.name}`}
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="w-6 text-center text-xs font-black text-stone-900">
-                            {inCartItem.quantity}
-                          </span>
-                          <button
-                            onClick={() => updateCartQuantity(item.id, 1)}
-                            className="w-8 h-8 rounded-lg bg-white hover:bg-stone-50 text-stone-700 shadow-2xs flex items-center justify-center active:scale-90 transition-transform"
-                            aria-label={`Increase quantity of ${item.name}`}
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            if (item.category === 'Coffee' || item.category === 'Tea') {
-                              setSelectedItemForModal(item);
-                            } else {
-                              addToCart(item);
-                            }
-                          }}
-                          className="px-4 py-2 bg-stone-900 hover:bg-amber-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-xs active:scale-95 transition-all"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Add to Tray</span>
-                        </button>
-                      )}
+                      <MenuCardAction
+                        item={item}
+                        inCartItem={inCartItem}
+                        tableVerified={tableVerified}
+                        onAddClick={() => {
+                          if (!tableVerified) {
+                            setShowVerifyModal(true);
+                            showToast(`Enter Table #${tableId} code to unlock ordering`, 'info');
+                            return;
+                          }
+                          if (item.category === 'Coffee' || item.category === 'Tea') {
+                            setSelectedItemForModal(item);
+                          } else {
+                            addToCart(item);
+                          }
+                        }}
+                        onUpdateQuantity={(delta) => updateCartQuantity(item.id, delta)}
+                      />
                     </div>
                   </article>
                 );
@@ -424,118 +606,212 @@ const CustomerPage: React.FC = () => {
       </main>
 
       {/* Floating Bottom Cart Bar (Sticky when cart > 0) */}
-      {cart.length > 0 && (
-        <div className="fixed bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 animate-in slide-in-from-bottom-5 duration-300">
-          <button
-            onClick={() => setIsCartOpen(true)}
-            className="w-full bg-gradient-to-r from-stone-900 via-stone-800 to-stone-950 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between border border-stone-700/50 group active:scale-[0.98] transition-transform"
+      <AnimatePresence>
+        {cart.length > 0 && (
+          <motion.div
+            key="floating-tray-bar"
+            initial={{
+              opacity: 0,
+              y: '100%',
+              scale: scale.toast,
+              filter: blur.surface,
+            }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              filter: 'blur(0px)',
+              transition: toastEnter,
+            }}
+            exit={{
+              opacity: 0,
+              scale: scale.toast,
+              filter: blur.surface,
+              pointerEvents: 'none',
+              transition: toastLeave,
+            }}
+            style={{ originY: 1 }}
+            className="fixed bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500 text-stone-950 flex items-center justify-center font-black text-sm shadow-md">
-                {totalCartCount}
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-bold text-amber-400 uppercase tracking-widest leading-none">
-                  Table #{tableId} Tray
-                </p>
-                <p className="text-sm font-extrabold text-white leading-tight">
-                  Review & Send Order
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-black text-amber-400 font-heading">
-                ₹{totalCartValue.toFixed(2)}
-              </span>
-              <ArrowRight className="w-4 h-4 text-stone-400 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </button>
-        </div>
-      )}
-
-      {/* Item Customization Modal */}
-      {selectedItemForModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-stone-200">
-            <button
-              onClick={() => setSelectedItemForModal(null)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-500 hover:bg-stone-200"
+            <Button
+              type="button"
+              tapScale={scale.choice}
+              animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+              onClick={() => setIsCartOpen(true)}
+              className="w-full bg-gradient-to-r from-stone-900 via-stone-800 to-stone-950 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between border border-stone-700/50 group transition-colors"
             >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-4 mb-4">
-              <img
-                src={selectedItemForModal.image}
-                alt={selectedItemForModal.name}
-                className="w-20 h-20 rounded-2xl object-cover shrink-0"
-              />
-              <div>
-                <h3 className="text-lg font-black text-stone-900">
-                  {selectedItemForModal.name}
-                </h3>
-                <p className="text-amber-700 font-extrabold text-base">
-                  ₹{selectedItemForModal.price.toFixed(2)}
-                </p>
-              </div>
-            </div>
-
-            {/* Customization Options */}
-            <div className="space-y-4 mb-6">
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-2">
-                  Milk Preference
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {['Oat Milk', 'Almond Milk', 'Whole Milk'].map(milk => (
-                    <button
-                      key={milk}
-                      onClick={() => setModalOption(milk)}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        modalOption === milk
-                          ? 'border-amber-600 bg-amber-50 text-amber-900'
-                          : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
-                      }`}
+              <div className="flex items-center gap-3">
+                <div className="relative w-10 h-10 rounded-xl bg-amber-500 text-stone-950 flex items-center justify-center font-black text-sm shadow-md overflow-hidden">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span
+                      key={totalCartCount}
+                      initial={{ opacity: 0, filter: blur.icon }}
+                      animate={{ opacity: 1, filter: 'blur(0px)', transition: swap }}
+                      exit={{ opacity: 0, filter: blur.icon, transition: swap }}
+                      className="tabular-nums"
                     >
-                      {milk}
-                    </button>
-                  ))}
+                      {totalCartCount}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+                <div className="text-left">
+                  <p className="text-xs font-bold text-amber-400 uppercase tracking-widest leading-none">
+                    Table #{tableId} Tray
+                  </p>
+                  <p className="text-sm font-extrabold text-white leading-tight">
+                    Review &amp; Send Order
+                  </p>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Special Kitchen Note (optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g., Extra hot, less sweet, decaf"
-                  value={modalCustomNotes}
-                  onChange={(e) => setModalCustomNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+              <div className="flex items-center gap-2">
+                <span className="relative inline-flex justify-end">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span
+                      key={totalCartValue.toFixed(2)}
+                      initial={{ opacity: 0, filter: blur.icon }}
+                      animate={{ opacity: 1, filter: 'blur(0px)', transition: swap }}
+                      exit={{ opacity: 0, filter: blur.icon, transition: swap }}
+                      className="text-lg font-black text-amber-400 font-heading tabular-nums"
+                    >
+                      ₹{totalCartValue.toFixed(2)}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
+                <ArrowRight className="w-4 h-4 text-stone-400 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-1 transition-transform" />
               </div>
-            </div>
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-            <button
-              onClick={() => {
-                addToCart(
-                  selectedItemForModal,
-                  modalOption ? [modalOption] : [],
-                  modalCustomNotes
-                );
-                setSelectedItemForModal(null);
-                setModalCustomNotes('');
-                setModalOption('');
+      {/* Item Customization Modal */}
+      <AnimatePresence>
+        {selectedItemForModal && (
+          <motion.div
+            key="customization-modal-overlay"
+            initial={{
+              backgroundColor: 'rgb(12 10 9 / 0)',
+              backdropFilter: 'blur(0px)',
+            }}
+            animate={{
+              backgroundColor: 'rgb(12 10 9 / 0.7)',
+              backdropFilter: 'blur(4px)',
+              transition: dialogOverlay,
+            }}
+            exit={{
+              backgroundColor: 'rgb(12 10 9 / 0)',
+              backdropFilter: 'blur(0px)',
+              pointerEvents: 'none',
+              transition: dialogOverlay,
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{
+                opacity: 0,
+                filter: blur.surface,
+                transform: reduce ? MODAL_UPRIGHT : MODAL_TIPPED,
               }}
-              className="w-full py-3.5 bg-stone-900 text-white rounded-2xl font-black text-sm hover:bg-amber-700 transition-colors shadow-sm"
+              animate={{
+                opacity: 1,
+                filter: 'blur(0px)',
+                transform: MODAL_UPRIGHT,
+                transition: { ...dialogTip, opacity: dialogFade },
+              }}
+              exit={{
+                opacity: 0,
+                filter: blur.surface,
+                transform: reduce ? MODAL_UPRIGHT : MODAL_TIPPED,
+                transition: dialogDismiss,
+              }}
+              className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl relative border border-stone-200"
             >
-              Add to Tray • ₹{selectedItemForModal.price.toFixed(2)}
-            </button>
-          </div>
-        </div>
-      )}
+              <Button
+                type="button"
+                animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+                onClick={() => setSelectedItemForModal(null)}
+                className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-500 hover:bg-stone-200 transition-colors"
+                aria-label="Close customization modal"
+              >
+                <X className="w-4 h-4" />
+              </Button>
+
+              <div className="flex items-center gap-4 mb-4">
+                <img
+                  src={selectedItemForModal.image}
+                  alt={selectedItemForModal.name}
+                  className="w-20 h-20 rounded-2xl object-cover shrink-0"
+                />
+                <div>
+                  <h3 className="text-lg font-black text-stone-900">
+                    {selectedItemForModal.name}
+                  </h3>
+                  <p className="text-amber-700 font-extrabold text-base">
+                    ₹{selectedItemForModal.price.toFixed(2)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Customization Options */}
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-2">
+                    Milk Preference
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {['Oat Milk', 'Almond Milk', 'Whole Milk'].map(milk => (
+                      <Button
+                        key={milk}
+                        type="button"
+                        animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+                        onClick={() => setModalOption(milk)}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-colors ${modalOption === milk
+                          ? 'border-amber-600 bg-amber-50 text-amber-900'
+                          : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
+                          }`}
+                      >
+                        {milk}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Special Kitchen Note (optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Extra hot, less sweet, decaf"
+                    value={modalCustomNotes}
+                    onChange={(e) => setModalCustomNotes(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                animate={reduce ? undefined : RESTING_BUTTON_TRANSFORM}
+                onClick={() => {
+                  addToCart(
+                    selectedItemForModal,
+                    modalOption ? [modalOption] : [],
+                    modalCustomNotes
+                  );
+                  setSelectedItemForModal(null);
+                  setModalCustomNotes('');
+                  setModalOption('');
+                }}
+                className="w-full py-3.5 bg-stone-900 text-white rounded-2xl font-black text-sm hover:bg-amber-700 transition-colors shadow-sm"
+              >
+                Add to Tray • ₹{selectedItemForModal.price.toFixed(2)}
+              </Button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Order Confirmation Modal */}
       {showConfirmationModal && lastPlacedOrder && (
@@ -592,6 +868,70 @@ const CustomerPage: React.FC = () => {
         onCheckout={handlePlaceOrder}
         isProcessing={isProcessing}
       />
+
+      {/* Table Presence Verification Popup */}
+      {showVerifyModal && !tableVerified && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl relative border border-stone-200 animate-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-700 border border-amber-500/20 flex items-center justify-center mx-auto mb-4">
+              <KeyRound className="w-8 h-8" />
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-[11px] font-black uppercase tracking-wider mb-2">
+              <span>Table #{tableId}</span>
+            </div>
+
+            <h3 className="text-2xl font-black text-stone-900 font-heading mb-1.5">
+              Enter Table Code
+            </h3>
+            <p className="text-xs text-stone-500 leading-relaxed mb-5">
+              Please enter the 4-digit code shown on your Table #{tableId} stand to verify you are seated at this table.
+            </p>
+
+            <form onSubmit={handleVerifyTableSubmit} className="space-y-3 text-left">
+              <div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  value={tableCodeInput}
+                  onChange={(e) => {
+                    setTableCodeInput(e.target.value);
+                    setCodeError('');
+                  }}
+                  placeholder="Enter 4-digit code"
+                  className="w-full px-4 py-3.5 bg-stone-50 border-2 border-stone-200 rounded-2xl text-center text-2xl font-black font-mono tracking-[0.35em] text-stone-900 placeholder:tracking-normal placeholder:text-sm placeholder:font-sans placeholder:font-medium placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-600"
+                />
+              </div>
+
+              {codeError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{codeError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!tableCodeInput.trim()}
+                className="w-full py-3.5 bg-stone-900 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-black text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Verify &amp; Unlock Ordering</span>
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => setShowVerifyModal(false)}
+              className="mt-4 text-xs font-bold text-stone-400 hover:text-stone-700 transition-colors"
+            >
+              Browse menu only (ordering stays locked)
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

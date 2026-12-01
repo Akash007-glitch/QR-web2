@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ChefHat, Clock, Flame, CheckCircle2, 
-  ArrowLeft, Bell, Check, Utensils, 
-  AlertTriangle, Filter, Sparkles, RefreshCw
+import {
+  ChefHat, Clock, Flame, CheckCircle2,
+  ArrowLeft, Bell, Check, Utensils,
+  AlertTriangle, Filter, Sparkles, RefreshCw, KeyRound, Lock, X
 } from 'lucide-react';
 import { Order } from '../types';
+import { useTableSecurity } from '../hooks/useTableSecurity';
 
 interface KitchenDashboardProps {
   orders: Order[];
@@ -15,8 +16,10 @@ interface KitchenDashboardProps {
 
 const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateStatus }) => {
   const navigate = useNavigate();
+  const { tables, tableCodes, regenerateTableCode, lockStaffRole } = useTableSecurity();
   const [filter, setFilter] = useState<'All' | 'Pending' | 'Preparing' | 'Ready' | 'Delivered'>('All');
   const [checkedItems, setCheckedItems] = useState<{ [key: string]: boolean }>({});
+  const [showTableCodesModal, setShowTableCodesModal] = useState(false);
 
   const toggleCheck = (itemKey: string) => {
     setCheckedItems(prev => ({ ...prev, [itemKey]: !prev[itemKey] }));
@@ -62,9 +65,7 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
               <h1 className="text-xl sm:text-2xl font-black text-white font-heading tracking-tight">
                 LUMIÈRE KDS
               </h1>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider">
-                Live Sync
-              </span>
+
             </div>
             <p className="text-stone-400 text-xs mt-0.5">
               Kitchen Display & Ticket Expeditor System
@@ -72,32 +73,55 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
           </div>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-900/90 p-1.5 rounded-2xl border border-stone-800">
-          {[
-            { id: 'All', label: 'Active Queue', count: activeOrders.length },
-            { id: 'Pending', label: 'New', count: pendingCount },
-            { id: 'Preparing', label: 'Cooking', count: preparingCount },
-            { id: 'Ready', label: 'Ready', count: readyCount },
-            { id: 'Delivered', label: 'Served', count: deliveredCount },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                filter === tab.id
-                  ? 'bg-orange-600 text-white shadow-md shadow-orange-950/40'
-                  : 'text-stone-400 hover:text-white hover:bg-stone-800'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                filter === tab.id ? 'bg-orange-700 text-white' : 'bg-stone-800 text-stone-300'
-              }`}>
-                {tab.count}
-              </span>
-            </button>
-          ))}
+        {/* Status Filter Tabs & Staff Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-900/90 p-1.5 rounded-2xl border border-stone-800">
+            {[
+              { id: 'All', label: 'Active Queue', count: activeOrders.length },
+              { id: 'Pending', label: 'New', count: pendingCount },
+              { id: 'Preparing', label: 'Cooking', count: preparingCount },
+              { id: 'Ready', label: 'Ready', count: readyCount },
+              { id: 'Delivered', label: 'Served', count: deliveredCount },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setFilter(tab.id as any)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${filter === tab.id
+                    ? 'bg-orange-600 text-white shadow-md shadow-orange-950/40'
+                    : 'text-stone-400 hover:text-white hover:bg-stone-800'
+                  }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${filter === tab.id ? 'bg-orange-700 text-white' : 'bg-stone-800 text-stone-300'
+                  }`}>
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowTableCodesModal(true)}
+            className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs font-bold flex items-center gap-1.5 transition-all"
+            title="View Table Verification Codes"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Table Codes</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              lockStaffRole();
+              navigate('/');
+            }}
+            className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold flex items-center gap-1.5 transition-all"
+            title="Lock Kitchen Display"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Lock</span>
+          </button>
         </div>
       </header>
 
@@ -143,26 +167,24 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
               return (
                 <div
                   key={order.id}
-                  className={`bg-stone-900 rounded-3xl border-2 flex flex-col justify-between overflow-hidden shadow-xl transition-all duration-200 ${
-                    order.status === 'Pending'
+                  className={`bg-stone-900 rounded-3xl border-2 flex flex-col justify-between overflow-hidden shadow-xl transition-all duration-200 ${order.status === 'Pending'
                       ? 'border-amber-500/70 shadow-amber-950/20'
                       : order.status === 'Preparing'
-                      ? 'border-sky-500/70 shadow-sky-950/20'
-                      : order.status === 'Ready'
-                      ? 'border-emerald-500/70 shadow-emerald-950/20'
-                      : 'border-stone-800 opacity-60'
-                  }`}
+                        ? 'border-sky-500/70 shadow-sky-950/20'
+                        : order.status === 'Ready'
+                          ? 'border-emerald-500/70 shadow-emerald-950/20'
+                          : 'border-stone-800 opacity-60'
+                    }`}
                 >
                   {/* Ticket Header */}
-                  <div className={`p-4 flex items-center justify-between border-b ${
-                    order.status === 'Pending'
+                  <div className={`p-4 flex items-center justify-between border-b ${order.status === 'Pending'
                       ? 'bg-amber-500/10 border-amber-500/20'
                       : order.status === 'Preparing'
-                      ? 'bg-sky-500/10 border-sky-500/20'
-                      : order.status === 'Ready'
-                      ? 'bg-emerald-500/10 border-emerald-500/20'
-                      : 'bg-stone-800/50 border-stone-800'
-                  }`}>
+                        ? 'bg-sky-500/10 border-sky-500/20'
+                        : order.status === 'Ready'
+                          ? 'bg-emerald-500/10 border-emerald-500/20'
+                          : 'bg-stone-800/50 border-stone-800'
+                    }`}>
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-2xl bg-stone-950 flex flex-col items-center justify-center border border-stone-700 shadow-inner">
                         <span className="text-[9px] font-black uppercase text-stone-400 leading-none">Table</span>
@@ -170,9 +192,8 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
                       </div>
                       <div>
                         <p className="text-xs font-black text-stone-200 font-mono tracking-wider">{order.id}</p>
-                        <p className={`text-[11px] font-bold flex items-center gap-1 mt-0.5 ${
-                          isUrgent ? 'text-rose-400 animate-pulse font-extrabold' : isCaution ? 'text-amber-400' : 'text-stone-400'
-                        }`}>
+                        <p className={`text-[11px] font-bold flex items-center gap-1 mt-0.5 ${isUrgent ? 'text-rose-400 animate-pulse font-extrabold' : isCaution ? 'text-amber-400' : 'text-stone-400'
+                          }`}>
                           <Clock className="w-3 h-3" />
                           <span>{waitMins}m elapsed</span>
                           {isUrgent && <span className="text-[10px] uppercase tracking-wider font-black bg-rose-500/20 px-1 rounded">Urgent</span>}
@@ -180,15 +201,14 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
                       </div>
                     </div>
 
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      order.status === 'Pending'
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${order.status === 'Pending'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                         : order.status === 'Preparing'
-                        ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
-                        : order.status === 'Ready'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-stone-800 text-stone-400'
-                    }`}>
+                          ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                          : order.status === 'Ready'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-stone-800 text-stone-400'
+                      }`}>
                       {order.status}
                     </span>
                   </div>
@@ -206,15 +226,13 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
                         <div
                           key={itemKey}
                           onClick={() => toggleCheck(itemKey)}
-                          className={`p-2.5 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                            isChecked
+                          className={`p-2.5 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${isChecked
                               ? 'bg-stone-950/60 border-stone-800 text-stone-500 line-through'
                               : 'bg-stone-800/60 border-stone-700/60 text-stone-100 hover:border-stone-600'
-                          }`}
+                            }`}
                         >
-                          <div className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                            isChecked ? 'bg-emerald-600 text-white' : 'border border-stone-600 bg-stone-900'
-                          }`}>
+                          <div className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 transition-colors ${isChecked ? 'bg-emerald-600 text-white' : 'border border-stone-600 bg-stone-900'
+                            }`}>
                             {isChecked && <Check className="w-3.5 h-3.5" />}
                           </div>
 
@@ -292,6 +310,59 @@ const KitchenDashboard: React.FC<KitchenDashboardProps> = ({ orders, onUpdateSta
           </div>
         )}
       </main>
+
+      {/* Table Codes Modal for Staff */}
+      {showTableCodesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-amber-400" />
+                <h2 className="text-lg font-black text-white font-heading">
+                  Active Table Verification Codes
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTableCodesModal(false)}
+                className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-400 mb-4">
+              Share a table&apos;s code only with guests physically seated at that table, or rotate it when guests leave.
+            </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+              {tables.map((table) => (
+                <div
+                  key={table}
+                  className="bg-stone-950/70 border border-stone-800 rounded-2xl p-3 flex items-center justify-between"
+                >
+                  <div>
+                    <p className="text-[10px] font-bold text-stone-400 uppercase">
+                      Table #{table}
+                    </p>
+                    <p className="text-base font-black font-mono text-amber-400 tracking-widest">
+                      {tableCodes[table] || '----'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => regenerateTableCode(table)}
+                    className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors"
+                    title={`Rotate code for Table ${table}`}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

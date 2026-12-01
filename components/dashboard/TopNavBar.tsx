@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Menu, Coffee, ExternalLink, ChevronDown, 
-  Store, Bell, Check, ArrowUpRight 
+import {
+  Menu, Coffee, ExternalLink, ChevronDown,
+  Store, Bell, Check, ArrowUpRight, Lock
 } from 'lucide-react';
+import { useTableSecurity } from '../../hooks/useTableSecurity';
 
 interface TopNavBarProps {
   onMenuToggle: () => void;
@@ -11,6 +12,7 @@ interface TopNavBarProps {
 
 const TopNavBar: React.FC<TopNavBarProps> = ({ onMenuToggle }) => {
   const navigate = useNavigate();
+  const { lockStaffRole } = useTableSecurity();
   const [showRestaurantMenu, setShowRestaurantMenu] = useState(false);
   const restaurantMenuRef = useRef<HTMLDivElement>(null);
 
@@ -75,9 +77,8 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ onMenuToggle }) => {
                       setSelectedRest(rest);
                       setShowRestaurantMenu(false);
                     }}
-                    className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition-colors ${
-                      selectedRest.id === rest.id ? 'bg-amber-50 text-amber-900' : 'hover:bg-stone-50 text-stone-700'
-                    }`}
+                    className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition-colors ${selectedRest.id === rest.id ? 'bg-amber-50 text-amber-900' : 'hover:bg-stone-50 text-stone-700'
+                      }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <Store className="w-4 h-4 text-stone-400" />
@@ -106,11 +107,16 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ onMenuToggle }) => {
           </button>
 
           <button
-            onClick={() => navigate('/kitchen')}
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition-all"
-            title="Open Kitchen Display"
+            type="button"
+            onClick={() => {
+              lockStaffRole();
+              navigate('/');
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition-all"
+            title="Lock Manager Portal"
           >
-            <span>Kitchen KDS</span>
+            <Lock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Lock</span>
           </button>
 
           <div className="w-8 h-8 rounded-xl bg-stone-900 text-amber-400 font-bold text-xs flex items-center justify-center shadow-xs">
